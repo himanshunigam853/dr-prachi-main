@@ -187,9 +187,20 @@ function Footer() {
   );
 }
 
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (!hash) window.scrollTo(0, 0);
+  }, [pathname, hash]);
+
+  return null;
+}
+
 function Layout({ children, user, onLogout }) {
   return (
     <>
+      <ScrollToTop />
       <Header user={user} onLogout={onLogout} />
       {children}
       <Footer />
