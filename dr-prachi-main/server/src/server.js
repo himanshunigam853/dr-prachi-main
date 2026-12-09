@@ -90,7 +90,7 @@ app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-      return callback(new Error("Origin not allowed"));
+      return callback(null, false);
     },
     credentials: true,
   }),
@@ -129,8 +129,19 @@ const postSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+const inquirySchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    phone: { type: String, required: true, trim: true, maxlength: 30 },
+    email: { type: String, trim: true, lowercase: true, maxlength: 254, default: "" },
+    reason: { type: String, trim: true, maxlength: 120, default: "" },
+    message: { type: String, trim: true, maxlength: 3000, default: "" },
+  },
+  { timestamps: true },
+);
 const User = mongoose.model("User", userSchema);
 const Post = mongoose.model("Post", postSchema);
+const Inquiry = mongoose.model("Inquiry", inquirySchema);
 const memoryUsers = [];
 memoryUsers.push({
   _id: "admin-demo",
@@ -170,17 +181,6 @@ const memoryPosts = [
   },
 ];
 let mongoReady = false;
-if (!production) {
-  mongoose
-    .connect(process.env.MONGO_URI || "")
-    .then(() => {
-      mongoReady = true;
-      console.log("MongoDB connected");
-    })
-    .catch(() =>
-      console.log("MongoDB unavailable — using development memory mode"),
-    );
-}
 
 const publicUser = (user) => ({
   id: user._id,
@@ -220,9 +220,24 @@ function normalizeSlug(value) {
   return slugify(value || "", { lower: true, strict: true });
 }
 
-app.get("/api/health", (_, res) =>
-  res.json({ ok: true, database: mongoReady ? "mongodb" : "memory" }),
-);
+app.get("/api/health", async (_, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ ok: false, database: "disconnected" });
+  }
+  try {
+    await mongoose.connection.db.admin().ping();
+    return res.json({ ok: true, database: "mongodb" });
+  } catch (error) {
+    console.error("Database health check failed:", error.message);
+    return res.status(503).json({ ok: false, database: "unavailable" });
+  }
+});
+app.use("/api", (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ message: "Database is unavailable" });
+  }
+  next();
+});
 app.post("/api/contact", async (req, res) => {
   const body = req.body || {};
   const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -232,12 +247,15 @@ app.post("/api/contact", async (req, res) => {
     typeof body.reason === "string" ? body.reason.trim() : "";
   const message =
     typeof body.message === "string" ? body.message.trim() : "";
+  const phoneDigits = phone.replace(/\D/g, "").length;
 
   if (
     !name ||
     name.length > 120 ||
     !phone ||
     phone.length > 30 ||
+    phoneDigits < 7 ||
+    phoneDigits > 15 ||
     email.length > 254 ||
     (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
     reason.length > 120 ||
@@ -245,13 +263,27 @@ app.post("/api/contact", async (req, res) => {
   ) {
     return res.status(400).json({ message: "Please check your enquiry details" });
   }
-  if (!emailTransport) {
-    return res.status(503).json({
-      message: "Enquiry email is not configured. Please contact the clinic directly.",
+
+  try {
+    await Inquiry.create({
+    name,
+    phone,
+    email,
+    reason,
+    message,
+    });
+  } catch (error) {
+    if (error instanceof mongoose.Error.ValidationError) {
+    return res.status(400).json({ message: "Please check your enquiry details" });
+    }
+    console.error("Contact enquiry could not be saved:", error.message);
+    return res.status(500).json({
+    message: "We could not save your enquiry. Please try again.",
     });
   }
 
-  try {
+  if (emailTransport) {
+    try {
     await emailTransport.sendMail({
       from: process.env.CONTACT_FROM,
       to: process.env.CONTACT_TO,
@@ -265,13 +297,11 @@ app.post("/api/contact", async (req, res) => {
         `Message: ${message || "Not provided"}`,
       ].join("\n"),
     });
-  } catch (error) {
+    } catch (error) {
     console.error("Contact email delivery failed:", error.message);
-    return res.status(502).json({
-      message: "We could not send your enquiry. Please try again or call the clinic.",
-    });
+    }
   }
-  res.status(202).json({ ok: true });
+  return res.status(201).json({ ok: true });
 });
 app.post("/api/auth/signup", async (req, res) => {
   const { name, email, password } = req.body;
@@ -467,9 +497,32 @@ app.post("/api/posts/:id/restore", auth, adminOnly, async (req, res) => {
   res.json({ ok: true, post });
 });
 async function startServer() {
-  if (production) {
-    await mongoose.connect(process.env.MONGO_URI);
+  const mongoUri = process.env.MONGO_URI?.trim();
+  if (!mongoUri) {
+    throw new Error("MONGO_URI is required. Add the Atlas URI to server/.env.");
+  }
+  mongoose.connection.on("connected", () => {
     mongoReady = true;
+  });
+  mongoose.connection.on("disconnected", () => {
+    mongoReady = false;
+    console.error("MongoDB disconnected");
+  });
+  try {
+    await mongoose.connect(mongoUri);
+    mongoReady = true;
+    console.log("MongoDB connected");
+  } catch (error) {
+    const safeMessage = String(error.message || error).replace(
+      /(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi,
+      "$1[credentials]@",
+    );
+    console.error(
+      `MongoDB connection failed (${error.code || error.name}): ${safeMessage}`,
+    );
+    throw new Error("MongoDB connection failed; review the diagnostic above.");
+  }
+  if (production) {
     const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
     const existingAdmin = await User.findOne({ email: adminEmail });
     if (!existingAdmin) {
