@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "aarogya-care-clinic": "file:..",
     "bcryptjs": "latest",
     "cookie-parser": "latest",
     "cors": "latest",

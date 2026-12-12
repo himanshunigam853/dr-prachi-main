@@ -517,7 +517,10 @@ p {
   padding: 0;
 }
 .topic-filter-section {
-  padding: 0 0 18px;
+  padding: 0;
+}
+.section.blog-list-section {
+  padding: 28px 0 80px;
 }
 .topic-filter-panel {
   padding: 18px 14px 12px;
@@ -1303,6 +1306,15 @@ p {
 .article-body h3 {
   font-family: "Playfair Display", serif;
   color: var(--ink);
+}
+
+.article-body img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 30px 0;
+  border-radius: 22px;
+  box-shadow: 0 14px 36px rgba(20, 53, 47, 0.12);
 }
 @media (max-width: 800px) {
   .post-editor {

@@ -10,8 +10,15 @@ import {
   useParams,
 } from "react-router-dom";
 import { api } from "./api";
+import { dummyGastroBlogs } from "./data/dummyGastroBlogs";
+
+const generatedGastroPosts = dummyGastroBlogs.map((post) => ({
+  ...post,
+  _id: `dummy-${post.slug}`,
+}));
 
 const fallbackPosts = [
+  ...generatedGastroPosts,
   {
     _id: "wellness",
     slug: "health-check-up-guide",
@@ -49,6 +56,14 @@ const fallbackPosts = [
       "<p>Better sleep often starts with a predictable wind-down routine rather than a dramatic change.</p><h2>Give your body a clear signal</h2><p>Keep a regular sleep and wake time, dim bright lights in the evening, and choose a calming activity such as reading or gentle stretching.</p><h2>Make the bedroom work for you</h2><p>A cool, quiet, comfortable room can make it easier to settle. If sleep problems continue or affect your daily life, speak with a healthcare professional.</p>",
   },
 ];
+
+function mergeWithGeneratedPosts(apiPosts = []) {
+  const apiSlugs = new Set(apiPosts.map((post) => post.slug));
+  return [
+    ...apiPosts,
+    ...generatedGastroPosts.filter((post) => !apiSlugs.has(post.slug)),
+  ];
+}
 
 const digestiveProblems = [
   {
@@ -672,28 +687,28 @@ function Blog() {
   useEffect(() => {
     api
       .posts()
-      .then((data) => setPosts(data.posts || []))
+      .then((data) => setPosts(mergeWithGeneratedPosts(data.posts || [])))
       .catch(() => setPosts(fallbackPosts));
   }, []);
   const availablePosts = posts.length ? posts : fallbackPosts;
-  const filterTerms = {
-    "Acidity & GERD": ["acidity", "acid", "reflux", "gerd", "heartburn"],
-    "Digestive Health": ["digestive", "wellness", "stomach", "symptom"],
-    "Liver Health": ["liver", "hepatitis", "fatty"],
-    IBS: ["ibs", "bowel", "bloating", "constipation"],
-    Nutrition: ["nutrition", "meal", "food", "diet", "eating"],
-    "Gut Health": ["gut", "digestive", "bowel", "stomach"],
-    Endoscopy: ["endoscopy", "colonoscopy", "investigation"],
+  const categoryMap = {
+    "Acidity & GERD": ["Acidity & GERD", "Acidity & Acid Reflux"],
+    "Digestive Health": ["Digestive Health"],
+    "Liver Health": ["Liver Health"],
+    IBS: ["IBS", "IBS & Constipation"],
+    Nutrition: ["Nutrition"],
+    "Gut Health": ["Gut Health"],
+    Endoscopy: ["Endoscopy"],
   };
   const visiblePosts =
     activeCategory === "All Articles"
       ? availablePosts
-      : availablePosts.filter((post) => {
-          const searchableText = `${post.category || ""} ${post.title || ""} ${post.excerpt || ""} ${post.content || ""}`.toLowerCase();
-          return (filterTerms[activeCategory] || []).some((term) =>
-            searchableText.includes(term),
-          );
-        });
+      : availablePosts.filter((post) =>
+          (categoryMap[activeCategory] || []).some(
+            (category) =>
+              category.toLowerCase() === (post.category || "").toLowerCase(),
+          ),
+        );
   return (
     <>
       <section className="blog-hero-section">
@@ -742,14 +757,10 @@ function Blog() {
           </div>
         </div>
       </section>
-      <section className="section">
+      <section className="section blog-list-section">
         <div className="container" id="health-articles">
-          <div className="section-heading blog-articles-heading">
-            <div className="eyebrow">From the clinic</div>
-            <h2>Expert Advice for Better Digestive Health</h2>
-          </div>
           <div className="cards blog-grid">
-            {visiblePosts.map((post) => (
+            {visiblePosts.length ? visiblePosts.map((post) => (
               <Link
                 className="post-card"
                 to={`/blog/${post.slug}`}
@@ -763,7 +774,11 @@ function Blog() {
                 <h3>{post.title}</h3>
                 <p>{post.excerpt}</p>
               </Link>
-            ))}
+            )) : (
+              <div className="topic-empty-state">
+                No posts are available in this category yet.
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -820,7 +835,9 @@ function BlogDetail() {
   }, [slug]);
   useEffect(() => {
     api.posts().then((data) => {
-      const available = (data.posts || []).filter((item) => item.slug !== slug);
+      const available = mergeWithGeneratedPosts(data.posts || []).filter(
+        (item) => item.slug !== slug,
+      );
       setRelatedPosts(available.slice(0, 3));
     }).catch(() => setRelatedPosts(fallbackPosts.filter((item) => item.slug !== slug).slice(0, 3)));
   }, [slug]);

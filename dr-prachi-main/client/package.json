@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "aarogya-care-clinic": "file:..",
     "react": "latest",
     "react-dom": "latest",
     "react-router-dom": "latest",

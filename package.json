@@ -1,8 +1,15 @@
 {
-  "dependencies": {
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "mongoose": "^9.13.3"
+  "name": "aarogya-care-clinic",
+  "private": true,
+  "workspaces": [
+    "dr-prachi-main/client",
+    "dr-prachi-main/server"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=aarogya-care-client -- --host 127.0.0.1",
+    "start": "npm run dev",
+    "dev:client": "npm run dev --workspace=aarogya-care-client",
+    "dev:server": "npm run dev --workspace=aarogya-care-server",
+    "build": "npm run build --workspace=aarogya-care-client"
   }
 }
